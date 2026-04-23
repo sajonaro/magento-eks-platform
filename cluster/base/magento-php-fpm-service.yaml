@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: magento-php-fpm
+  labels:
+    component: php-fpm
+spec:
+  type: ClusterIP
+  # selector routes traffic to pods matching ALL labels below.
+  # component=php-fpm picks php-fpm pods; color=blue|green picks the active deployment.
+  # Changing `color` here is the entire blue/green traffic switch —
+  # switch-traffic.sh updates `color` via git commit → ArgoCD applies it.
+  selector:
+    component: php-fpm
+    color: blue
+  ports:
+  - port: 9000
+    targetPort: 9000
+    protocol: TCP
+    name: fastcgi
+---
+# Direct-access PHP-FPM services for pre-switch QA testing.
+# Used by color-specific nginx configmaps so stg-magento-green hits green PHP-FPM,
+# not whatever color is currently live.
+apiVersion: v1
+kind: Service
+metadata:
+  name: magento-php-fpm-blue
+  labels:
+    component: php-fpm
+    color: blue
+spec:
+  type: ClusterIP
+  selector:
+    component: php-fpm
+    color: blue
+  ports:
+  - port: 9000
+    targetPort: 9000
+    protocol: TCP
+    name: fastcgi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: magento-php-fpm-green
+  labels:
+    component: php-fpm
+    color: green
+spec:
+  type: ClusterIP
+  selector:
+    component: php-fpm
+    color: green
+  ports:
+  - port: 9000
+    targetPort: 9000
+    protocol: TCP
+    name: fastcgi

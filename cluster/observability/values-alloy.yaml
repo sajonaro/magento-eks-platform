@@ -1,0 +1,81 @@
+# Alloy DaemonSet — log collection on every cluster node.
+# Chart: grafana/alloy (deployed as release "alloy")
+#
+# Collects stdout/stderr from all running pods via the Kubernetes API and
+# forwards to Loki. Each DaemonSet pod is scoped to its own node to prevent
+# duplicate log entries.
+
+alloy:
+  configMap:
+    content: |
+      // ── Discovery ───────────────────────────────────────────────────────
+      // Discover pods on the LOCAL node only. The Alloy chart injects
+      // HOSTNAME from the Downward API spec.nodeName, so each DaemonSet
+      // replica tails only pods scheduled on its own node.
+
+      discovery.kubernetes "pods" {
+        role = "pod"
+        selectors {
+          role  = "pod"
+          field = "spec.nodeName=" + sys.env("HOSTNAME")
+        }
+      }
+
+      // ── Relabel ─────────────────────────────────────────────────────────
+
+      discovery.relabel "pod_logs" {
+        targets = discovery.kubernetes.pods.targets
+
+        // Keep only running pods
+        rule {
+          source_labels = ["__meta_kubernetes_pod_phase"]
+          regex         = "Pending|Succeeded|Failed|Unknown"
+          action        = "drop"
+        }
+
+        // Standard labels
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+
+        // Magento-specific labels (component, color)
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_component"]
+          target_label  = "component"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_color"]
+          target_label  = "color"
+        }
+      }
+
+      // ── Log collection ──────────────────────────────────────────────────
+
+      loki.source.kubernetes "pod_logs" {
+        targets    = discovery.relabel.pod_logs.output
+        forward_to = [loki.write.default.receiver]
+      }
+
+      // ── Forward to Loki ─────────────────────────────────────────────────
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki-gateway.observability.svc.cluster.local:80/loki/api/v1/push"
+        }
+      }
+
+controller:
+  type: daemonset
+
+serviceAccount:
+  create: true
+  name: alloy

@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: magento-svc
+  labels:
+    app: magento
+spec:
+  type: ClusterIP
+  # selector routes traffic to pods matching ALL labels below.
+  # component=nginx picks nginx pods; color=blue|green picks the active deployment.
+  # Changing `color` here is the entire blue/green traffic switch —
+  # no ALB or Ingress reconfiguration needed.
+  # switch-traffic.sh updates `color` via git commit → ArgoCD applies it.
+  selector:
+    component: nginx
+    color: blue
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+    protocol: TCP
+---
+# Direct-access services for pre-switch QA testing.
+# These have hardcoded color selectors so you can always hit
+# blue or green directly, regardless of which color is live.
+apiVersion: v1
+kind: Service
+metadata:
+  name: magento-svc-blue
+  labels:
+    app: magento
+spec:
+  type: ClusterIP
+  selector:
+    component: nginx
+    color: blue
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+    protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: magento-svc-green
+  labels:
+    app: magento
+spec:
+  type: ClusterIP
+  selector:
+    component: nginx
+    color: green
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+    protocol: TCP
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: magento
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/magento-irsa-role  # Overridden by overlay

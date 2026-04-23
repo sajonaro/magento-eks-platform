@@ -1,0 +1,86 @@
+{
+  "title": "Magento Blue / Green",
+  "uid": "magento-blue-green",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "tags": ["magento", "blue-green"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "nginx replicas (blue)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "kube_deployment_status_replicas{deployment=\"magento-nginx-blue\"}",
+        "legendFormat": "blue"
+      }],
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "nginx replicas (green)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "kube_deployment_status_replicas{deployment=\"magento-nginx-green\"}",
+        "legendFormat": "green"
+      }],
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "php-fpm replicas (blue)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "kube_deployment_status_replicas{deployment=\"magento-php-fpm-blue\"}"
+      }],
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 4 }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "php-fpm replicas (green)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "kube_deployment_status_replicas{deployment=\"magento-php-fpm-green\"}"
+      }],
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 4 }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HPA scaling — desired vs current (php-fpm)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        { "expr": "kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler=~\"magento-php-fpm-(blue|green)-hpa\"}", "legendFormat": "{{ horizontalpodautoscaler }} current" },
+        { "expr": "kube_horizontalpodautoscaler_status_desired_replicas{horizontalpodautoscaler=~\"magento-php-fpm-(blue|green)-hpa\"}", "legendFormat": "{{ horizontalpodautoscaler }} desired" }
+      ],
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Pod restarts (last 1h)",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "increase(kube_pod_container_status_restarts_total{pod=~\"magento-.*\"}[1h])",
+        "legendFormat": "{{ pod }}"
+      }],
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "OOM kills",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "kube_pod_container_status_terminated_reason{reason=\"OOMKilled\", pod=~\"magento-.*\"}",
+        "legendFormat": "{{ pod }}"
+      }],
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 24 }
+    }
+  ]
+}

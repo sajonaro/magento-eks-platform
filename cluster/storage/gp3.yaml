@@ -1,0 +1,18 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+provisioner: ebs.csi.aws.com
+# WaitForFirstConsumer defers PV provisioning until a pod is scheduled.
+# Required for multi-AZ: the PV is created in the same AZ as the pod,
+# avoiding the classic "pod stuck Pending because volume is in another AZ".
+volumeBindingMode: WaitForFirstConsumer
+# Online volume expansion works on gp3 — lets us grow disks without a
+# pod restart when ingestion outgrows the current size (see the
+# Prometheus PVC at 15Gi — this is how we'd bump it to 30Gi later).
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+parameters:
+  type: gp3
+  encrypted: "true"
+  fsType: ext4

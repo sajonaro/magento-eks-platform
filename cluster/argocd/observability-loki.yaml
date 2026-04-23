@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+spec:
+  project: default
+
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki
+      # Bump this to roll Loki. Previously pinned by LOKI_CHART_VERSION
+      # in bootstrap-cluster.sh.
+      targetRevision: "6.55.0"
+      helm:
+        valueFiles:
+          - $values/cluster/observability/values-loki.yaml
+    - repoURL: https://github.com/sajonaro/magento-eks-platform.git
+      targetRevision: stage
+      ref: values
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

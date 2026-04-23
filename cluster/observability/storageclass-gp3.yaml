@@ -1,0 +1,15 @@
+# gp3 StorageClass for EBS-backed PVCs used by the observability stack.
+# WaitForFirstConsumer is required on multi-AZ EKS so the volume is
+# created in the same AZ as the consuming pod.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Delete
+parameters:
+  type: gp3
+  encrypted: "true"

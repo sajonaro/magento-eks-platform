@@ -1,0 +1,41 @@
+name: get-cluster-state
+
+# Manual-only. Read-only diagnostic snapshot of the current cluster.
+# Prints active color, ingress URLs, deployment counts, pod health, and image tags.
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment label (cosmetic — printed in the header)'
+        required: false
+        default: 'staging'
+        type: choice
+        options: [staging, production]
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  get-state:
+    name: get-cluster-state
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      CLUSTER_NAME: ${{ vars.CLUSTER_NAME }}
+      DOMAIN: ${{ vars.DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/GitHubActionsCIRole
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+
+      - name: Print cluster state
+        run: ./cluster/ci/get-cluster-state.sh ${{ inputs.environment }}

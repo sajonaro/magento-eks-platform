@@ -1,0 +1,30 @@
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+spec:
+  # AMI family - AL2023 is the modern standard for EKS nodes.
+  # amiFamily sets the bootstrap/user-data format.
+  amiFamily: AL2023
+  # amiSelectorTerms is required in Karpenter v1.x.
+  # Using the alias selects the latest EKS-optimized AL2023 AMI automatically.
+  amiSelectorTerms:
+    - alias: al2023@latest
+  # IAM role for Karpenter-provisioned EC2 instances.
+  # This role must have: AmazonEKSWorkerNodePolicy, AmazonEKS_CNI_Policy,
+  # AmazonEC2ContainerRegistryReadOnly, and ssm:GetParameter permissions.
+  # Set via KARPENTER_NODE_ROLE env var in bootstrap-cluster.sh (envsubst substitution).
+  role: "${KARPENTER_NODE_ROLE}"
+  # Subnet discovery: private subnets must be tagged with this by Terraform.
+  # CLUSTER_NAME is injected via envsubst in bootstrap-cluster.sh.
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: "${CLUSTER_NAME}"
+  # Security group discovery: node SG must be tagged with this by Terraform
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: "${CLUSTER_NAME}"
+  # Tags applied to all Karpenter-provisioned EC2 instances
+  tags:
+    karpenter.sh/discovery: "${CLUSTER_NAME}"
+    ManagedBy: karpenter

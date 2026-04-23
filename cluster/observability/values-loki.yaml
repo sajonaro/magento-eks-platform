@@ -1,0 +1,91 @@
+# Loki single-binary mode for staging.
+# Chart: grafana/loki (deployed as release "loki")
+#
+# Single-binary: one replica handling reads, writes, and compaction.
+# S3 backend for long-term storage. The bucket and IRSA role are created by
+# Terraform in the magento-infrastructure repo.
+#
+# No EBS CSI driver in cluster — WAL uses emptyDir. S3 is the durable backend;
+# local storage is just a write-ahead buffer. Re-enable PVC persistence once
+# aws-ebs-csi-driver is installed.
+
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false
+
+  commonConfig:
+    replication_factor: 1
+
+  schemaConfig:
+    configs:
+      - from: "2026-01-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+
+  storage:
+    type: s3
+    bucketNames:
+      chunks: magento-stage-logs-abc123
+      ruler: magento-stage-logs-abc123
+    s3:
+      region: eu-central-1
+
+  limits_config:
+    retention_period: 2160h  # 90 days
+
+  compactor:
+    retention_enabled: true
+    # Required by Loki 3.x whenever retention_enabled is true — the
+    # compactor writes tombstones somewhere before reclaiming chunks.
+    # We store tombstones in the same S3 backend as chunks and the ruler.
+    delete_request_store: s3
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: false
+  extraVolumes:
+    - name: data
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: data
+      mountPath: /var/loki
+
+serviceAccount:
+  create: false
+  name: loki
+
+# Disable components not used in single-binary mode
+backend:
+  replicas: 0
+read:
+  replicas: 0
+write:
+  replicas: 0
+
+gateway:
+  enabled: true
+  replicas: 1
+
+# Disable built-in monitoring (we use kube-prometheus-stack instead)
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+
+monitoring:
+  selfMonitoring:
+    enabled: false
+    grafanaAgent:
+      installOperator: false
+  lokiCanary:
+    enabled: false
+
+# Disable test pod
+test:
+  enabled: false

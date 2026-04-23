@@ -1,0 +1,50 @@
+name: bring-to-normal-mode
+
+# Manual-only. Lowers HPA minReplicas floors for the ACTIVE color back to normal
+# after a traffic spike has passed. HPA can then scale down as load decreases.
+
+on:
+  workflow_dispatch:
+    inputs:
+      nginx_min_replicas:
+        description: 'Nginx HPA minReplicas floor'
+        required: true
+        default: '2'
+      phpfpm_min_replicas:
+        description: 'PHP-FPM HPA minReplicas floor'
+        required: true
+        default: '2'
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  scale-down:
+    name: bring-to-normal-mode
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      CLUSTER_NAME: ${{ vars.CLUSTER_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.REPO_PUSH_TOKEN }}
+          fetch-depth: 0
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/GitHubActionsCIRole
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+
+      - name: Lower HPA floors
+        run: |
+          source cluster/ci/lib-common.sh && git_setup_ci
+          echo "=========================================="
+          echo "NORMAL MODE — nginx=${{ inputs.nginx_min_replicas }} php-fpm=${{ inputs.phpfpm_min_replicas }}"
+          echo "=========================================="
+          bash cluster/ci/scale-active.sh "${{ inputs.nginx_min_replicas }}" "${{ inputs.phpfpm_min_replicas }}"

@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: alloy
+  namespace: argocd
+spec:
+  project: default
+
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      # Bump this to roll Alloy. Previously pinned by ALLOY_CHART_VERSION
+      # in bootstrap-cluster.sh.
+      targetRevision: "1.7.0"
+      helm:
+        valueFiles:
+          - $values/cluster/observability/values-alloy.yaml
+    - repoURL: https://github.com/sajonaro/magento-eks-platform.git
+      targetRevision: stage
+      ref: values
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+      - CreateNamespace=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

@@ -1,0 +1,37 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  # Storage (local development - replace with magento-storage-prod.yaml for production)
+  - magento-storage-local.yaml
+  # Nginx deployments
+  - magento-web-deployment-blue.yaml
+  - magento-web-deployment-green.yaml
+  # PHP-FPM deployments
+  - magento-php-fpm-deployment-blue.yaml
+  - magento-php-fpm-deployment-green.yaml
+  # Consumer deployments
+  - magento-consumer-deployment-blue.yaml
+  - magento-consumer-deployment-green.yaml
+  # Cron (singleton — runs bin/magento cron:run + consumer dispatch)
+  - magento-cron-deployment.yaml
+  # Worker deployments
+  # Services
+  - magento-service.yaml
+  - magento-php-fpm-service.yaml
+  # Configuration
+  - nginx-configmap.yaml
+  # Supporting resources
+  - ingress.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - configmaps.yaml
+  # - external-secrets.yaml  # Commented out - requires External Secrets Operator CRDs
+  # opensearch.yaml is applied independently (not via ArgoCD/kustomize) so it
+  # is unaffected by commonLabels and persists as a shared service for both
+  # blue and green deployments.  Apply once with:
+  #   kubectl apply -f cluster/base/opensearch.yaml
+
+commonLabels:
+  app: magento
+  managed-by: argocd

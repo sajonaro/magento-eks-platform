@@ -1,0 +1,213 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Environment state for THIS branch.
+#
+#   stage branch → staging cluster   (ArgoCD: magento-staging,    targetRevision: stage)
+#   prod  branch → production cluster (ArgoCD: magento-production, targetRevision: prod)
+#
+# Both ArgoCD Application CRs point to cluster/overlay/ — the branch is the environment.
+# Branches diverge permanently after initial setup and are never merged.
+
+resources:
+  - ../base
+
+# ── Image tags ────────────────────────────────────────────────────────────────
+# update-image-tag.sh patches newTag lines via # BLUE_TAG / # GREEN_TAG markers.
+images:
+  - name: magento-php-fpm-blue
+    newName: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/magento/app
+    newTag: php-0208fe5d   # BLUE_TAG
+  - name: magento-php-fpm-green
+    newName: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/magento/app
+    newTag: php-0208fe5d   # GREEN_TAG
+  - name: magento-nginx-blue
+    newName: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/magento/app
+    newTag: nginx-0208fe5d   # BLUE_NGINX_TAG
+  - name: magento-nginx-green
+    newName: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/magento/app
+    newTag: nginx-0208fe5d   # GREEN_NGINX_TAG
+  - name: magento-consumer-blue
+    newName: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/magento/app
+    newTag: php-0208fe5d   # BLUE_CONSUMER_TAG
+  - name: magento-consumer-green
+    newName: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/magento/app
+    newTag: php-0208fe5d   # GREEN_CONSUMER_TAG
+  - name: magento-cron
+    newName: 123456789012.dkr.ecr.eu-central-1.amazonaws.com/magento/app
+    newTag: php-0208fe5d   # CRON_TAG
+
+# ── Patches ───────────────────────────────────────────────────────────────────
+#
+# Marker format: # <COLOR>_<COMPONENT>_REPLICAS / # <COLOR>_<COMPONENT>_HPA_MIN
+# Scripts use these markers to patch the correct lines without touching anything else.
+patches:
+  # ── Nginx replicas ──────────────────────────────────────────────────────────
+  - target:
+      kind: Deployment
+      name: magento-nginx-blue
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2  # BLUE_NGINX_REPLICAS
+
+  - target:
+      kind: Deployment
+      name: magento-nginx-green
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2  # GREEN_NGINX_REPLICAS
+
+  # ── PHP-FPM replicas ────────────────────────────────────────────────────────
+  - target:
+      kind: Deployment
+      name: magento-php-fpm-blue
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2  # BLUE_PHPFPM_REPLICAS
+
+  - target:
+      kind: Deployment
+      name: magento-php-fpm-green
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2  # GREEN_PHPFPM_REPLICAS
+
+  # ── Consumer replicas ────────────────────────────────────────────────────────
+  #
+  # BOTH consumer deployments are intentionally pinned to 0 replicas as of
+  # 2026-04-08. The deployments themselves (cluster/base/magento-consumer-
+  # deployment-{blue,green}.yaml) were created on 2026-04-04 with a malformed
+  # `bin/magento queue:consumers:start` command — missing the required
+  # <consumer> positional argument — and have been crash-looping ever since
+  # without doing any actual queue work. Two reasons to keep them at 0:
+  #
+  #   1. They serve no purpose: nothing has ever been processed by them.
+  #   2. They were misleading: the deploy script's "rollout complete" did NOT
+  #      check consumer rollout status, so the deploy looked successful while
+  #      the consumer pods were silently in CrashLoopBackOff. Pinning to 0
+  #      removes the crash signal so the cluster's actual health is visible.
+  #
+  # Magento async processing will be enabled properly via the cron-based
+  # consumer runner described in 2026-04-08-cron-design.md (Option C-full).
+  # When that lands, these blocks will likely be removed entirely along with
+  # the cluster/base/magento-consumer-deployment-{blue,green}.yaml files.
+  #
+  # The HPAs (magento-consumer-{blue,green}-hpa) are deliberately left alone
+  # — they don't enforce minReplicas when their target has no running pods
+  # because CPU metrics are <unknown>, so they stay at 0 desired replicas
+  # naturally. They will be removed in the same cleanup as the deployments.
+  - target:
+      kind: Deployment
+      name: magento-consumer-blue
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0  # BLUE_CONSUMER_REPLICAS
+
+  - target:
+      kind: Deployment
+      name: magento-consumer-green
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 0  # GREEN_CONSUMER_REPLICAS
+
+  # ── Live traffic color — updated by switch-traffic.sh ──────────────────────
+  - target:
+      kind: Service
+      name: magento-svc
+    patch: |-
+      - op: replace
+        path: /spec/selector/color
+        value: blue  #traffic-switch-marker
+  - target:
+      kind: Service
+      name: magento-php-fpm
+    patch: |-
+      - op: replace
+        path: /spec/selector/color
+        value: blue  #traffic-switch-marker
+
+  # ── HPA minReplicas floor — managed by bring-to-high-traffic-mode / bring-to-normal-mode ──
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: magento-nginx-blue-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1  # BLUE_NGINX_HPA_MIN
+
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: magento-nginx-green-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1  # GREEN_NGINX_HPA_MIN
+
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: magento-php-fpm-blue-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 2  # BLUE_PHPFPM_HPA_MIN
+
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: magento-php-fpm-green-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 2  # GREEN_PHPFPM_HPA_MIN
+
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: magento-consumer-blue-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1  # BLUE_CONSUMER_HPA_MIN
+
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: magento-consumer-green-hpa
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1  # GREEN_CONSUMER_HPA_MIN
+
+  # ── Ingress — ACM certificate for HTTPS ─────────────────────────────────────
+  - target:
+      kind: Ingress
+      name: magento-ingress
+    patch: |-
+      - op: add
+        path: /metadata/annotations/alb.ingress.kubernetes.io~1certificate-arn
+        value: "arn:aws:acm:eu-central-1:123456789012:certificate/12345678-90ab-cdef-1234-567890abcdef"
+
+  - target:
+      kind: Ingress
+      name: magento-ingress-blue
+    patch: |-
+      - op: add
+        path: /metadata/annotations/alb.ingress.kubernetes.io~1certificate-arn
+        value: "arn:aws:acm:eu-central-1:123456789012:certificate/12345678-90ab-cdef-1234-567890abcdef"
+      - op: replace
+        path: /metadata/annotations/alb.ingress.kubernetes.io~1listen-ports
+        value: '[{"HTTP": 80}, {"HTTPS": 443}]'
+
+  - target:
+      kind: Ingress
+      name: magento-ingress-green
+    patch: |-
+      - op: add
+        path: /metadata/annotations/alb.ingress.kubernetes.io~1certificate-arn
+        value: "arn:aws:acm:eu-central-1:123456789012:certificate/12345678-90ab-cdef-1234-567890abcdef"
+      - op: replace
+        path: /metadata/annotations/alb.ingress.kubernetes.io~1listen-ports
+        value: '[{"HTTP": 80}, {"HTTPS": 443}]'

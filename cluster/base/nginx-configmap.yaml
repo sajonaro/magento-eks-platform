@@ -1,0 +1,184 @@
+# Nginx ConfigMap — BLUE
+# Only overrides default.conf (upstream routing + health) and fastcgi_params (ALB HTTPS).
+# The full Magento routing config (magento2.inc) comes from the container image.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: magento-nginx-config-blue
+  labels:
+    app: magento
+    component: nginx
+    color: blue
+data:
+  default.conf: |
+    upstream fastcgi_backend {
+        server magento-php-fpm-blue:9000;
+    }
+
+    server {
+        listen 80;
+        server_name _;
+
+        root /var/www/html/pub;
+        set $MAGE_ROOT /var/www/html;
+
+        index index.php;
+        autoindex off;
+        charset UTF-8;
+        access_log /var/log/nginx/access.log json_access;
+        add_header X-Request-ID $request_id always;
+
+        # Real IP handling for EKS (behind ALB)
+        set_real_ip_from 0.0.0.0/0;
+        real_ip_header X-Forwarded-For;
+
+        # Magento routing from the container image
+        include /etc/nginx/conf.d/magento2.inc;
+
+        # Health check for Kubernetes probes
+        location = /nginx-health {
+            access_log off;
+            return 200 "ok\n";
+            add_header Content-Type text/plain;
+        }
+    }
+
+  log-format.conf: |
+    log_format json_access escape=json
+      '{'
+        '"time":"$time_iso8601",'
+        '"remote_addr":"$remote_addr",'
+        '"trace_id":"$http_x_amzn_trace_id",'
+        '"request_id":"$request_id",'
+        '"method":"$request_method",'
+        '"uri":"$request_uri",'
+        '"status":$status,'
+        '"body_bytes_sent":$body_bytes_sent,'
+        '"request_time":$request_time,'
+        '"upstream_response_time":"$upstream_response_time",'
+        '"upstream_addr":"$upstream_addr",'
+        '"upstream_status":"$upstream_status",'
+        '"http_referer":"$http_referer",'
+        '"http_user_agent":"$http_user_agent",'
+        '"http_x_forwarded_for":"$http_x_forwarded_for"'
+      '}';
+
+  fastcgi_params: |
+    fastcgi_param  QUERY_STRING       $query_string;
+    fastcgi_param  REQUEST_METHOD     $request_method;
+    fastcgi_param  CONTENT_TYPE       $content_type;
+    fastcgi_param  CONTENT_LENGTH     $content_length;
+
+    fastcgi_param  SCRIPT_NAME        $fastcgi_script_name;
+    fastcgi_param  REQUEST_URI        $request_uri;
+    fastcgi_param  DOCUMENT_URI       $document_uri;
+    fastcgi_param  DOCUMENT_ROOT      $document_root;
+    fastcgi_param  SERVER_PROTOCOL    $server_protocol;
+    fastcgi_param  REQUEST_SCHEME     $scheme;
+
+    fastcgi_param  GATEWAY_INTERFACE  CGI/1.1;
+    fastcgi_param  SERVER_SOFTWARE    nginx/$nginx_version;
+
+    fastcgi_param  REMOTE_ADDR        $remote_addr;
+    fastcgi_param  REMOTE_PORT        $remote_port;
+    fastcgi_param  SERVER_ADDR        $server_addr;
+    fastcgi_param  SERVER_PORT        $server_port;
+    fastcgi_param  SERVER_NAME        $server_name;
+
+    fastcgi_param  REDIRECT_STATUS    200;
+
+    # ALB terminates SSL — tell PHP the real protocol
+    fastcgi_param  HTTPS              on;
+    fastcgi_param  HTTP_X_FORWARDED_PROTO https;
+
+---
+# Nginx ConfigMap — GREEN
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: magento-nginx-config-green
+  labels:
+    app: magento
+    component: nginx
+    color: green
+data:
+  default.conf: |
+    upstream fastcgi_backend {
+        server magento-php-fpm-green:9000;
+    }
+
+    server {
+        listen 80;
+        server_name _;
+
+        root /var/www/html/pub;
+        set $MAGE_ROOT /var/www/html;
+
+        index index.php;
+        autoindex off;
+        charset UTF-8;
+        access_log /var/log/nginx/access.log json_access;
+        add_header X-Request-ID $request_id always;
+
+        # Real IP handling for EKS (behind ALB)
+        set_real_ip_from 0.0.0.0/0;
+        real_ip_header X-Forwarded-For;
+
+        # Magento routing from the container image
+        include /etc/nginx/conf.d/magento2.inc;
+
+        # Health check for Kubernetes probes
+        location = /nginx-health {
+            access_log off;
+            return 200 "ok\n";
+            add_header Content-Type text/plain;
+        }
+    }
+
+  log-format.conf: |
+    log_format json_access escape=json
+      '{'
+        '"time":"$time_iso8601",'
+        '"remote_addr":"$remote_addr",'
+        '"trace_id":"$http_x_amzn_trace_id",'
+        '"request_id":"$request_id",'
+        '"method":"$request_method",'
+        '"uri":"$request_uri",'
+        '"status":$status,'
+        '"body_bytes_sent":$body_bytes_sent,'
+        '"request_time":$request_time,'
+        '"upstream_response_time":"$upstream_response_time",'
+        '"upstream_addr":"$upstream_addr",'
+        '"upstream_status":"$upstream_status",'
+        '"http_referer":"$http_referer",'
+        '"http_user_agent":"$http_user_agent",'
+        '"http_x_forwarded_for":"$http_x_forwarded_for"'
+      '}';
+
+  fastcgi_params: |
+    fastcgi_param  QUERY_STRING       $query_string;
+    fastcgi_param  REQUEST_METHOD     $request_method;
+    fastcgi_param  CONTENT_TYPE       $content_type;
+    fastcgi_param  CONTENT_LENGTH     $content_length;
+
+    fastcgi_param  SCRIPT_NAME        $fastcgi_script_name;
+    fastcgi_param  REQUEST_URI        $request_uri;
+    fastcgi_param  DOCUMENT_URI       $document_uri;
+    fastcgi_param  DOCUMENT_ROOT      $document_root;
+    fastcgi_param  SERVER_PROTOCOL    $server_protocol;
+    fastcgi_param  REQUEST_SCHEME     $scheme;
+
+    fastcgi_param  GATEWAY_INTERFACE  CGI/1.1;
+    fastcgi_param  SERVER_SOFTWARE    nginx/$nginx_version;
+
+    fastcgi_param  REMOTE_ADDR        $remote_addr;
+    fastcgi_param  REMOTE_PORT        $remote_port;
+    fastcgi_param  SERVER_ADDR        $server_addr;
+    fastcgi_param  SERVER_PORT        $server_port;
+    fastcgi_param  SERVER_NAME        $server_name;
+
+    fastcgi_param  REDIRECT_STATUS    200;
+
+    # ALB terminates SSL — tell PHP the real protocol
+    fastcgi_param  HTTPS              on;
+    fastcgi_param  HTTP_X_FORWARDED_PROTO https;

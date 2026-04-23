@@ -1,0 +1,87 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prometheus
+  namespace: argocd
+  # No cascade-deletion finalizer — same pattern as magento-staging.
+  # Deleting this Application will leave kube-prometheus-stack resources
+  # (and its CRDs) behind, which is the safer default. If you actually
+  # want a full teardown, add `resources-finalizer.argocd.argoproj.io`.
+spec:
+  project: default
+
+  # Multi-source: chart from the public Helm repo, values file from this
+  # git repo. The `$values` ref lets valueFiles point at a path inside
+  # the second source. Requires ArgoCD 2.6+.
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: kube-prometheus-stack
+      # Bump this to roll Prometheus. Previously pinned by
+      # KUBE_PROM_STACK_VERSION in bootstrap-cluster.sh.
+      targetRevision: "83.4.1"
+      helm:
+        valueFiles:
+          - $values/cluster/observability/values-prometheus.yaml
+    - repoURL: https://github.com/sajonaro/magento-eks-platform.git
+      targetRevision: stage
+      ref: values
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+
+  # Grafana drift sources — all cosmetic, none indicate real config change:
+  #
+  #  Secret/prometheus-grafana .data.admin-password
+  #    The kube-prometheus-stack chart generates a random admin password
+  #    on every Helm render. Without ignore, ArgoCD would constantly try
+  #    to rotate the live password to a fresh random value — selfHeal
+  #    would then flap and operators could lose UI access.
+  #
+  #  Deployment/prometheus-grafana .spec.template.metadata.annotations:
+  #    checksum/config, checksum/secret
+  #      Downstream of the random Secret above (and ConfigMap hashes).
+  #      The chart writes these to force a pod restart when config
+  #      changes; since the random Secret makes the checksum change
+  #      on every render, the Deployment would also be OutOfSync forever.
+  #      Safe to ignore — real ConfigMap/Secret drift is tracked on
+  #      those resources directly.
+  #    kubectl.kubernetes.io/restartedAt
+  #      Stamped by `kubectl rollout restart` and not in the chart render.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: prometheus-grafana
+      namespace: observability
+      jqPathExpressions:
+        - '.spec.template.metadata.annotations."kubectl.kubernetes.io/restartedAt"'
+        - '.spec.template.metadata.annotations."checksum/config"'
+        - '.spec.template.metadata.annotations."checksum/secret"'
+    - group: ""
+      kind: Secret
+      name: prometheus-grafana
+      namespace: observability
+      jqPathExpressions:
+        - '.data."admin-password"'
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # kube-prometheus-stack CRDs are too large for client-side apply's
+      # last-applied-configuration annotation (>256KB). ServerSideApply
+      # is mandatory.
+      - ServerSideApply=true
+      # Namespace is pre-applied from cluster/observability/namespace.yaml
+      # (PSS labels); don't let ArgoCD create a bare one.
+      - CreateNamespace=false
+      # Honour ignoreDifferences during auto-sync (otherwise selfHeal
+      # will keep stomping the ignored fields).
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m

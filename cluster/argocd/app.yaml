@@ -1,0 +1,36 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: magento-staging
+  namespace: argocd
+  # No cascade-deletion finalizer: avoids ArgoCD waiting to delete all managed K8s
+  # resources when the Application is removed (which can hang 30+ minutes).
+  # To enable cascade deletion, add: finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/sajonaro/magento-eks-platform.git
+    targetRevision: stage
+    path: cluster/overlay
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+
+  syncPolicy:
+    automated:
+      prune: true   # Delete cluster resources that are removed from git (e.g. consumer/cron)
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  # Replica counts are managed in git (cluster/overlay/kustomization.yaml).
+  # ArgoCD enforces them. scale-down-inactive and update-image-of-idle-deployment
+  # both write replica counts to git before pushing, so ArgoCD stays in sync.

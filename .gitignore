@@ -1,0 +1,59 @@
+# Kubernetes generated files
+kubeconfig/*.yaml
+kubeconfig/*.bak
+
+# LocalStack persistent data
+localstack-data/
+
+# K3s data (if accidentally created locally)
+k3s-server/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+*.tmp
+*.log
+
+# Environment files (if any secrets added)
+.env
+.env.local
+
+KUBCTL_CONFIG
+
+etc
+
+# Python (cluster/ci/*.py and any local helper scripts)
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+# Python virtualenvs
+venv/
+.venv/
+env/
+ENV/
+
+# Node / JS tooling (if anyone runs local linters/formatters)
+node_modules/
+
+# Backups and patch noise
+*.bak
+*.orig
+*.rej
+*plan*.md

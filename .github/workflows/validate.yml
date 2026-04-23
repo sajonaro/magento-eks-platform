@@ -1,0 +1,36 @@
+name: validate-manifests
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+jobs:
+  kustomize-build:
+    name: kustomize build (${{ matrix.path }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        path:
+          - cluster/base
+          - cluster/overlay
+          - cluster/observability/grafana-dashboards
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kubectl (provides kustomize)
+        uses: azure/setup-kubectl@v4
+        with:
+          version: 'v1.31.0'
+
+      - name: kustomize build
+        run: kubectl kustomize ${{ matrix.path }} > /dev/null
+
+      - name: Check for color labels in base
+        if: matrix.path == 'cluster/base'
+        run: |
+          if ! grep -rq "color:" cluster/base/; then
+            echo "::warning::No color labels found in cluster/base/ — blue/green selectors may break"
+          fi

@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: magento-consumer-blue
+  labels:
+    component: consumer
+    color: blue
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      component: consumer
+      color: blue
+  template:
+    metadata:
+      labels:
+        component: consumer
+        color: blue
+    spec:
+      terminationGracePeriodSeconds: 60
+      serviceAccountName: magento
+      imagePullSecrets:
+      - name: ecr-registry
+      containers:
+      - name: consumer
+        image: magento-consumer-blue:latest
+        command: ["php", "bin/magento", "queue:consumers:start", "--single-thread", "--max-messages=10000"]
+        workingDir: /var/www/html
+        env:
+        - name: PHP_MEMORY_LIMIT
+          value: "512M"
+        resources:
+          requests:
+            memory: "384Mi"
+            cpu: "100m"
+          limits:
+            memory: "768Mi"
+            cpu: "500m"
+        volumeMounts:
+        - name: env-php
+          mountPath: /var/www/html/app/etc/env.php
+          subPath: env.php
+          readOnly: true
+      volumes:
+      - name: env-php
+        secret:
+          secretName: magento-env-php-blue
+          defaultMode: 0640

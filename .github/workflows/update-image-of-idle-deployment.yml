@@ -1,0 +1,90 @@
+name: update-image-of-idle-deployment
+
+# Manual-only. Deploys a new image to the idle (non-live) color via git commit.
+# ArgoCD detects the commit and syncs the cluster. Optionally runs Magento
+# setup:upgrade + cache:flush + nginx restart via PREPARE_DEPLOYMENT.
+#
+# Release flow:
+#   1. scale-inactive-to-zero            → idle color scaled to 0 in git
+#   2. update-image-of-idle-deployment   → new image + replicas restored
+#   3. QA verify at stg-magento-<idle>.<DOMAIN>
+#   4. switch-traffic                    → live traffic cut to the new version
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'ECR image tag to deploy (e.g. php-36d8ba5f)'
+        required: true
+        default: 'latest'
+      desired_replicas:
+        description: 'Replicas to restore on the idle color'
+        required: false
+        default: '2'
+      prepare_deployment:
+        description: 'Run env.php injection + setup:upgrade + cache:flush after deploy'
+        required: false
+        default: 'true'
+        type: choice
+        options: ['true', 'false']
+      seed_db:
+        description: 'DESTRUCTIVE — wipes the DB. Only for first-time setup.'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['true', 'false']
+      s3_seed_bucket:
+        description: 'S3 bucket for DB seed dump'
+        required: false
+        default: ''
+      s3_seed_key:
+        description: 'S3 key for DB seed dump'
+        required: false
+        default: ''
+      skip_reindex:
+        description: 'Skip indexer:reindex (saves ~10 min; run manually later)'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['true', 'false']
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  deploy:
+    name: update-image-of-idle-deployment
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      CLUSTER_NAME: ${{ vars.CLUSTER_NAME }}
+      ECR_REPO: ${{ vars.ECR_REPO }}
+      PREPARE_DEPLOYMENT: ${{ inputs.prepare_deployment }}
+      SEED_DB: ${{ inputs.seed_db }}
+      S3_SEED_BUCKET: ${{ inputs.s3_seed_bucket || vars.S3_BUCKET_MEDIA }}
+      S3_SEED_KEY: ${{ inputs.s3_seed_key || 'demo.sql.gz' }}
+      SKIP_REINDEX: ${{ inputs.skip_reindex }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.REPO_PUSH_TOKEN }}
+          fetch-depth: 0
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/GitHubActionsCIRole
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+
+      - name: Install mysql client (needed when PREPARE_DEPLOYMENT=true)
+        if: inputs.prepare_deployment == 'true'
+        run: sudo apt-get update && sudo apt-get install -y mysql-client
+
+      - name: Deploy image tag to idle color
+        run: |
+          source cluster/ci/lib-common.sh && git_setup_ci
+          bash cluster/ci/update-image-tag.sh "${{ inputs.image_tag }}" "${{ inputs.desired_replicas }}"

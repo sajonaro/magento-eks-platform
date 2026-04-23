@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: magento-php-fpm-green
+  labels:
+    component: php-fpm
+    color: green
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      component: php-fpm
+      color: green
+  template:
+    metadata:
+      labels:
+        component: php-fpm
+        color: green
+    spec:
+      securityContext:
+        fsGroup: 33  # www-data — secret mount defaultMode 0640 needs group read
+      serviceAccountName: magento
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+      - name: ecr-registry
+      containers:
+      - name: php-fpm
+        image: magento-php-fpm-green:latest  # Overridden by Kustomize overlay (images.name: magento-php-fpm-green)
+        ports:
+        - containerPort: 9000
+          name: fastcgi
+        volumeMounts:
+        - name: env-php
+          mountPath: /var/www/html/app/etc/env.php
+          subPath: env.php
+          readOnly: true
+        # Defense-in-depth: the current images build cleanly without a
+        # baked var/cache, but if a future build ever ships one containing
+        # localhost-scoped INITIAL_CONFIG entries, Magento will silently 302
+        # every request to http://localhost/. The emptyDir overlay guarantees
+        # every pod boots with an empty cache regardless of what the image
+        # ships. Zero cost, prevents a class of bug that is very hard to
+        # diagnose (bin/magento config:show reports correct values while the
+        # runtime ScopeConfig reads through the poisoned merged blob).
+        - name: magento-cache
+          mountPath: /var/www/html/var/cache
+        - name: magento-page-cache
+          mountPath: /var/www/html/var/page_cache
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        livenessProbe:
+          tcpSocket:
+            port: 9000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: 9000
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: env-php
+        secret:
+          secretName: magento-env-php-green
+          defaultMode: 0640
+          optional: true  # first deploy: secret doesn't exist yet (created by prepare-magento-deployment.sh)
+      - name: magento-cache
+        emptyDir: {}
+      - name: magento-page-cache
+        emptyDir: {}

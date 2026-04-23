@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    name: observability
+    # Alloy reads pod logs via the Kubernetes API (loki.source.kubernetes
+    # in values-alloy.yaml), NOT from /var/log/pods on the host. No hostPath
+    # mounts are needed, so PSS "baseline" is sufficient. If we ever switch
+    # Alloy to file-based tailing for resilience to apiserver outages, this
+    # must be bumped to "privileged" to allow the hostPath mounts.
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/warn: baseline

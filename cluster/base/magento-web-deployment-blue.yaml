@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: magento-nginx-blue
+  labels:
+    component: nginx
+    color: blue
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      component: nginx
+      color: blue
+  template:
+    metadata:
+      labels:
+        component: nginx
+        color: blue
+    spec:
+      serviceAccountName: magento
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+      - name: ecr-registry
+      containers:
+      - name: nginx
+        image: magento-nginx-blue:latest  # Overridden by Kustomize overlay (images.name: magento-nginx-blue)
+        ports:
+        - containerPort: 80
+          name: http
+        volumeMounts:
+        - name: nginx-config
+          mountPath: /etc/nginx/conf.d/default.conf
+          subPath: default.conf
+          readOnly: true
+        - name: nginx-config
+          mountPath: /etc/nginx/fastcgi_params
+          subPath: fastcgi_params
+          readOnly: true
+        - name: nginx-config
+          mountPath: /etc/nginx/conf.d/00-log-format.conf
+          subPath: log-format.conf
+          readOnly: true
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "200m"
+        # /nginx-health is a static nginx endpoint (no PHP/PVC required).
+        # Probing it ensures nginx is up without depending on app files being present.
+        livenessProbe:
+          httpGet:
+            path: /nginx-health
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /nginx-health
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: nginx-config
+        configMap:
+          name: magento-nginx-config-blue

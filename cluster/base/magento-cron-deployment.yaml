@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: magento-cron
+  labels:
+    component: cron
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate  # never run two cron pods — double-fires every job
+  selector:
+    matchLabels:
+      component: cron
+  template:
+    metadata:
+      labels:
+        component: cron
+    spec:
+      securityContext:
+        fsGroup: 33  # www-data — secret mount defaultMode 0640 needs group read
+      serviceAccountName: magento
+      imagePullSecrets:
+      - name: ecr-registry
+      containers:
+      - name: cron
+        image: magento-cron:latest  # Overridden by Kustomize overlay (images.name: magento-cron)
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+          cd /var/www/html
+          while true; do
+            bin/magento cron:run 2>&1
+            date +%s > /tmp/cron-heartbeat
+            sleep 60
+          done
+        volumeMounts:
+        - name: env-php
+          mountPath: /var/www/html/app/etc/env.php
+          subPath: env.php
+          readOnly: true
+        - name: magento-var
+          mountPath: /var/www/html/var
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "2Gi"
+            cpu: "1000m"
+        livenessProbe:
+          exec:
+            command:
+            - /bin/sh
+            - -c
+            - "[ -f /tmp/cron-heartbeat ] && [ $(( $(date +%s) - $(cat /tmp/cron-heartbeat) )) -lt 300 ]"
+          initialDelaySeconds: 120
+          periodSeconds: 60
+      volumes:
+      - name: env-php
+        secret:
+          secretName: magento-env-php-active
+          defaultMode: 0640
+          optional: true
+      - name: magento-var
+        emptyDir: {}

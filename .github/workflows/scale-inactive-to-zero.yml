@@ -1,0 +1,42 @@
+name: scale-inactive-to-zero
+
+# Manual-only. Scales the idle (non-live) color to 0 replicas via git commit.
+# ArgoCD detects the commit and terminates the idle pods.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: write
+
+jobs:
+  scale:
+    name: scale-inactive-to-zero
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      CLUSTER_NAME: ${{ vars.CLUSTER_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.REPO_PUSH_TOKEN }}
+          fetch-depth: 0
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/GitHubActionsCIRole
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Update kubeconfig
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER_NAME"
+
+      - name: Scale inactive color to zero
+        run: |
+          echo "=========================================="
+          echo "SCALING INACTIVE DEPLOYMENT TO ZERO"
+          echo "=========================================="
+          source cluster/ci/lib-common.sh && git_setup_ci
+          bash cluster/ci/scale-down-inactive.sh
+          echo "✓ Idle deployment scaled to 0 in git — ArgoCD will terminate pods"

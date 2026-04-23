@@ -1,0 +1,54 @@
+{
+  "title": "Magento Logs Explorer",
+  "uid": "magento-logs-explorer",
+  "schemaVersion": 39,
+  "version": 3,
+  "refresh": "30s",
+  "time": { "from": "now-24h", "to": "now" },
+  "tags": ["magento", "logs"],
+  "templating": {
+    "list": [{
+      "name": "color",
+      "type": "custom",
+      "label": "Color",
+      "query": "blue,green",
+      "current": { "selected": true, "text": "blue", "value": "blue" },
+      "options": [
+        { "text": "blue", "value": "blue", "selected": true },
+        { "text": "green", "value": "green" }
+      ]
+    }]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "nginx access",
+      "datasource": { "type": "loki", "uid": "loki-general" },
+      "targets": [{
+        "expr": "{namespace=\"default\", container=\"nginx\", pod=~\"magento-nginx-${color}-.*\"} | json"
+      }],
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 0 }
+    },
+    {
+      "id": 2,
+      "type": "logs",
+      "title": "php-fpm",
+      "datasource": { "type": "loki", "uid": "loki-general" },
+      "targets": [{
+        "expr": "{namespace=\"default\", container=\"php-fpm\", pod=~\"magento-php-fpm-${color}-.*\"}"
+      }],
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 0 }
+    },
+    {
+      "id": 3,
+      "type": "logs",
+      "title": "magento-cron",
+      "datasource": { "type": "loki", "uid": "loki-general" },
+      "targets": [{
+        "expr": "{namespace=\"default\", pod=~\"magento-cron-.*\"}"
+      }],
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 10 }
+    }
+  ]
+}

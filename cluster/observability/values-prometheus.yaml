@@ -1,0 +1,50 @@
+# kube-prometheus-stack Helm values — staging
+# Chart: prometheus-community/kube-prometheus-stack (deployed as release "prometheus")
+#
+# Prometheus server, Grafana, node-exporter, kube-state-metrics.
+# Grafana is NOT publicly exposed — access via port-forward only.
+
+prometheus:
+  prometheusSpec:
+    retention: 15d
+
+    # 15Gi @ 15d retention ≈ 1 GB/day for current scrape targets
+    # (kube-state-metrics, node-exporter, Prometheus self, cluster
+    # ServiceMonitors). Tight — no headroom. gp3 supports online
+    # resize if ingestion grows; follow up with a disk-usage alert.
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: gp3
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 15Gi
+
+    # Pick up ServiceMonitors / PodMonitors from any namespace
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+
+# ─── Grafana ────────────────────────────────────────────────────────────────
+grafana:
+  adminUser: admin
+
+  service:
+    type: ClusterIP
+    port: 80
+
+  persistence:
+    enabled: false
+
+  # Loki datasource — queries via gateway
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki-general   # referenced by logs-explorer dashboard
+      url: http://loki-gateway.observability.svc.cluster.local:80
+      access: proxy
+      isDefault: false
+
+# Disable alertmanager for now
+alertmanager:
+  enabled: false
