@@ -25,8 +25,6 @@ Managed by **ArgoCD** via GitOps — every commit to this repo is reconciled int
 
 See [STRUCTURE.md](./STRUCTURE.md) for the full directory layout and overlay marker convention.
 
-Design docs for each major piece live under [`docs/design/`](./docs/design/).
-
 ---
 
 ## Architecture Overview
@@ -393,18 +391,9 @@ Sessions and cache are stored in shared Redis (AWS ElastiCache):
 
 ### Queue Consumers (RabbitMQ)
 
-Magento's async work (RabbitMQ over AMQP+TLS :5671, backed by AWS AmazonMQ) is drained by `cron_consumers_runner` inside the single `magento-cron` pod — see [docs/design/2026-04-08-cron-design.md](./docs/design/2026-04-08-cron-design.md) for the why.
+Magento's async work (RabbitMQ over AMQP+TLS :5671, backed by AWS AmazonMQ) is drained by `cron_consumers_runner` inside the single `magento-cron` pod.
 
 The per-color `magento-consumer-{blue,green}` Deployments still exist in `cluster/base/` but are pinned to `replicas: 0` in the overlay. They were crash-looping on a malformed `bin/magento queue:consumers:start` command and will be removed along with their HPAs once the cron-based runner is confirmed stable.
-
-### Design docs
-
-Further reading for specific architectural pieces:
-
-- [`docs/design/2026-04-05-observability-design.md`](./docs/design/2026-04-05-observability-design.md) — the Loki/Alloy/Prometheus/Grafana stack.
-- [`docs/design/2026-04-08-cron-design.md`](./docs/design/2026-04-08-cron-design.md) — cron singleton + consumer runner.
-- [`docs/design/2026-04-20-nginx-json-access-logs-design.md`](./docs/design/2026-04-20-nginx-json-access-logs-design.md) — structured nginx logs for Loki.
-- [`docs/design/2026-04-20-prometheus-pvc-design.md`](./docs/design/2026-04-20-prometheus-pvc-design.md) — gp3 PVC sizing + retention.
 
 ---
 

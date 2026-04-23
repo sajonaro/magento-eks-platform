@@ -10,8 +10,6 @@ magento-eks-platform/
 ├── STRUCTURE.md                            # This file
 ├── debugging_scripts.md                    # Quick kubectl reference
 │
-├── docs/design/                            # Design docs for major architectural pieces
-│
 └── cluster/
     │
     ├── base/                               # Shared K8s manifests (all environments inherit)
